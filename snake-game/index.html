@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Snake Arena</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #0a0a1a;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    font-family: 'Segoe UI', sans-serif;
+    color: #fff;
+    overflow: hidden;
+  }
+  h1 {
+    font-size: 2.5rem;
+    font-weight: 900;
+    background: linear-gradient(135deg, #00ff88, #00cfff);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    margin-bottom: 10px;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+  }
+  #ui {
+    display: flex;
+    gap: 40px;
+    margin-bottom: 12px;
+    font-size: 0.9rem;
+  }
+  .stat { display: flex; flex-direction: column; align-items: center; }
+  .stat-label { color: #888; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 1px; }
+  .stat-value { font-size: 1.4rem; font-weight: 700; }
+  .stat-value.p1 { color: #00ff88; }
+  .stat-value.p2 { color: #ff4466; }
+  #canvas-wrap {
+    position: relative;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 0 60px #00ff8844, 0 0 120px #0044ff22;
+  }
+  canvas { display: block; }
+  #overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0,0,0,0.82);
+    backdrop-filter: blur(6px);
+    gap: 18px;
+    transition: opacity 0.4s;
+  }
+  #overlay.hidden { display: none; }
+  #overlay h2 { font-size: 2rem; font-weight: 800; color: #fff; }
+  #overlay p { color: #aaa; font-size: 0.95rem; text-align: center; max-width: 380px; line-height: 1.6; }
+  .btn {
+    background: linear-gradient(135deg, #00ff88, #00cfff);
+    color: #000;
+    border: none;
+    padding: 12px 36px;
+    font-size: 1rem;
+    font-weight: 800;
+    border-radius: 50px;
+    cursor: pointer;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    transition: transform 0.15s, box-shadow 0.15s;
+  }
+  .btn:hover { transform: scale(1.06); box-shadow: 0 0 30px #00ff8866; }
+  #type-select { display: flex; gap: 12px; }
+  .type-btn {
+    padding: 8px 18px;
+    border-radius: 8px;
+    border: 2px solid transparent;
+    cursor: pointer;
+    font-size: 0.8rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    transition: all 0.2s;
+    background: #1a1a2e;
+    color: #aaa;
+  }
+  .type-btn.active { color: #fff; }
+  .type-btn.classic.active { border-color: #00ff88; color: #00ff88; background: #00ff8818; }
+  .type-btn.speed.active  { border-color: #ffdd00; color: #ffdd00; background: #ffdd0018; }
+  .type-btn.tank.active   { border-color: #ff8800; color: #ff8800; background: #ff880018; }
+  .type-btn.ghost.active  { border-color: #cc88ff; color: #cc88ff; background: #cc88ff18; }
+  #power-bar {
+    display: flex;
+    gap: 10px;
+    margin-top: 6px;
+  }
+  .power-icon {
+    width: 36px; height: 36px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.1rem;
+    background: #1a1a2e;
+    border: 2px solid #333;
+    position: relative;
+    transition: all 0.3s;
+  }
+  .power-icon.active { border-color: #00ff88; box-shadow: 0 0 12px #00ff8866; }
+  .power-icon .timer {
+    position: absolute;
+    bottom: -18px;
+    font-size: 0.65rem;
+    color: #00ff88;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  #legend {
+    display: flex;
+    gap: 18px;
+    font-size: 0.72rem;
+    color: #666;
+    margin-top: 10px;
+  }
+  #legend span { display: flex; align-items: center; gap: 5px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; }
+</style>
+</head>
+<body>
+<h1>Snake Arena</h1>
+<div id="ui">
+  <div class="stat"><div class="stat-label">Spieler 1</div><div class="stat-value p1" id="s1-score">0</div></div>
+  <div class="stat"><div class="stat-label">Level</div><div class="stat-value" id="level-val">1</div></div>
+  <div class="stat"><div class="stat-label">Spieler 2</div><div class="stat-value p2" id="s2-score">0</div></div>
+</div>
+<div id="power-bar">
+  <div class="power-icon" id="pi-shield" title="Schild">🛡️<span class="timer" id="pt-shield"></span></div>
+  <div class="power-icon" id="pi-turbo" title="Turbo">⚡<span class="timer" id="pt-turbo"></span></div>
+  <div class="power-icon" id="pi-phase" title="Phase">👻<span class="timer" id="pt-phase"></span></div>
+  <div class="power-icon" id="pi-big" title="Riesig">🔺<span class="timer" id="pt-big"></span></div>
+  <div class="power-icon" id="pi-small" title="Klein">🔻<span class="timer" id="pt-small"></span></div>
+</div>
+<div id="canvas-wrap">
+  <canvas id="c"></canvas>
+  <div id="overlay">
+    <h2>🐍 Snake Arena</h2>
+    <div id="type-select">
+      <button class="type-btn classic active" data-type="classic">Classic</button>
+      <button class="type-btn speed" data-type="speed">Speed</button>
+      <button class="type-btn tank" data-type="tank">Tank</button>
+      <button class="type-btn ghost" data-type="ghost">Ghost</button>
+    </div>
+    <p>Wähle deinen Schlangentyp.<br>WASD / Pfeiltasten zum Steuern.<br>2 Spieler: P1=WASD, P2=Pfeile</p>
+    <button class="btn" id="start-btn">START</button>
+    <button class="btn" style="background:linear-gradient(135deg,#ff4466,#ff8844);margin-top:-8px;font-size:0.8rem;padding:8px 24px" id="ai-btn">VS KI</button>
+  </div>
+</div>
+<div id="legend">
+  <span><div class="dot" style="background:#00ff88"></div>Food</span>
+  <span><div class="dot" style="background:#00cfff"></div>Wachstum</span>
+  <span><div class="dot" style="background:#ffdd00"></div>Turbo</span>
+  <span><div class="dot" style="background:#ff4466"></div>Schild</span>
+  <span><div class="dot" style="background:#cc88ff"></div>Phase</span>
+  <span><div class="dot" style="background:#ff8800"></div>Mega</span>
+</div>
+
+<script>
+const COLS = 40, ROWS = 30, CELL = 18;
+const W = COLS * CELL, H = ROWS * CELL;
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+canvas.width = W; canvas.height = H;
+
+const TYPES = {
+  classic: { name:'Classic', color:'#00ff88', headColor:'#00cc66', speed:1, startLen:5, ability:null,        desc:'Ausgewogen' },
+  speed:   { name:'Speed',   color:'#ffdd00', headColor:'#ffbb00', speed:2, startLen:3, ability:'turbo',     desc:'Schneller, kürzer' },
+  tank:    { name:'Tank',    color:'#ff8800', headColor:'#cc6600', speed:0.7, startLen:8, ability:'shield', desc:'Langsam, gepanzert' },
+  ghost:   { name:'Ghost',   color:'#cc88ff', headColor:'#aa44ff', speed:1, startLen:5, ability:'phase',   desc:'Kann phasen' },
+};
+
+const POWERUPS = [
+  { id:'food',   color:'#00ff88', emoji:'🍎', effect:'grow',   duration:0  },
+  { id:'grow',   color:'#00cfff', emoji:'💎', effect:'grow5',  duration:0  },
+  { id:'turbo',  color:'#ffdd00', emoji:'⚡',  effect:'turbo',  duration:5  },
+  { id:'shield', color:'#ff4466', emoji:'🛡️', effect:'shield', duration:6  },
+  { id:'phase',  color:'#cc88ff', emoji:'👻', effect:'phase',  duration:4  },
+  { id:'mega',   color:'#ff8800', emoji:'🔺', effect:'big',    duration:8  },
+  { id:'mini',   color:'#aaffaa', emoji:'🔻', effect:'small',  duration:8  },
+  { id:'star',   color:'#ffffaa', emoji:'⭐', effect:'score',  duration:0  },
+];
+
+let snakes = [], items = [], particles = [], frame = 0, gameRunning = false, vsAI = false;
+let selectedType = 'classic';
+let level = 1, tickCounter = 0;
+
+class Particle {
+  constructor(x, y, color) {
+    this.x = x * CELL + CELL/2;
+    this.y = y * CELL + CELL/2;
+    this.vx = (Math.random()-0.5)*4;
+    this.vy = (Math.random()-0.5)*4;
+    this.alpha = 1;
+    this.r = Math.random()*4+2;
+    this.color = color;
+  }
+  update() {
+    this.x += this.vx;
+    this.y += this.vy;
+    this.alpha -= 0.04;
+    this.vy += 0.1;
+  }
+  draw() {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, this.alpha);
+    ctx.fillStyle = this.color;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.r, 0, Math.PI*2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+function spawnParticles(x, y, color, n=8) {
+  for (let i=0; i<n; i++) particles.push(new Particle(x, y, color));
+}
+
+class Snake {
+  constructor(cfg) {
+    this.type = cfg.type;
+    this.def = TYPES[cfg.type];
+    this.color = cfg.color || this.def.color;
+    this.headColor = cfg.headColor || this.def.headColor;
+    this.dir = cfg.dir || {x:1,y:0};
+    this.nextDir = {...(cfg.dir||{x:1,y:0})};
+    this.body = [];
+    this.score = 0;
+    this.alive = true;
+    this.isAI = cfg.isAI || false;
+    this.id = cfg.id;
+    this.powers = {}; // effect -> endFrame
+    this.speedAcc = 0;
+    this.baseSpeed = this.def.speed;
+
+    // Build initial body
+    let sx = cfg.sx, sy = cfg.sy;
+    for (let i = 0; i < this.def.startLen; i++) {
+      this.body.push({x: sx - i * this.dir.x, y: sy - i * this.dir.y});
+    }
+
+    // Grant type ability passive at start
+    if (this.def.ability === 'shield') this.applyEffect('shield', 9999);
+    if (this.def.ability === 'phase')  this.applyEffect('phase',  9999);
+  }
+
+  get head() { return this.body[0]; }
+  has(effect) { return this.powers[effect] && this.powers[effect] > frame; }
+
+  applyEffect(effect, dur) {
+    const endF = frame + dur * 60;
+    this.powers[effect] = endF;
+  }
+
+  step() {
+    if (!this.alive) return;
+
+    // Speed accumulation
+    let speed = this.baseSpeed;
+    if (this.has('turbo')) speed *= 2;
+    if (this.has('small')) speed *= 1.5;
+    if (this.has('big'))   speed *= 0.6;
+    this.speedAcc += speed;
+    if (this.speedAcc < 1) return;
+    this.speedAcc -= 1;
+
+    this.dir = {...this.nextDir};
+    const nx = this.head.x + this.dir.x;
+    const ny = this.head.y + this.dir.y;
+
+    // Wall collision
+    if (!this.has('phase')) {
+      if (nx < 0 || nx >= COLS || ny < 0 || ny >= ROWS) {
+        if (!this.has('shield')) { this.die(); return; }
+        else { this.powers.shield = 0; return; }
+      }
+    } else {
+      // Phase: wrap around
+      const wnx = ((nx % COLS) + COLS) % COLS;
+      const wny = ((ny % ROWS) + ROWS) % ROWS;
+      this.body.unshift({x:wnx, y:wny});
+      this.body.pop();
+      this.checkItems();
+      return;
+    }
+
+    // Self collision
+    if (!this.has('phase')) {
+      const hitSelf = this.body.slice(1).some(s => s.x===nx && s.y===ny);
+      if (hitSelf) {
+        if (!this.has('shield')) { this.die(); return; }
+        else { this.powers.shield = 0; return; }
+      }
+    }
+
+    this.body.unshift({x:nx, y:ny});
+    this.body.pop();
+    this.checkItems();
+  }
+
+  checkItems() {
+    const h = this.head;
+    for (let i = items.length-1; i >= 0; i--) {
+      const it = items[i];
+      if (it.x === h.x && it.y === h.y) {
+        this.collectItem(it);
+        spawnParticles(it.x, it.y, it.def.color, 10);
+        items.splice(i, 1);
+        spawnItems(1);
+      }
+    }
+  }
+
+  collectItem(it) {
+    const ef = it.def.effect;
+    if (ef === 'grow')   { this.grow(1); this.score += 10; }
+    if (ef === 'grow5')  { this.grow(5); this.score += 50; }
+    if (ef === 'turbo')  { this.applyEffect('turbo', it.def.duration); this.score += 20; }
+    if (ef === 'shield') { this.applyEffect('shield', it.def.duration); this.score += 15; }
+    if (ef === 'phase')  { this.applyEffect('phase', it.def.duration); this.score += 25; }
+    if (ef === 'big')    { this.grow(4); this.applyEffect('big', it.def.duration); this.score += 30; }
+    if (ef === 'small')  { this.shrink(3); this.applyEffect('small', it.def.duration); this.score += 20; }
+    if (ef === 'score')  { this.score += 100; }
+    updateUI();
+  }
+
+  grow(n) {
+    for (let i = 0; i < n; i++) {
+      const t = this.body[this.body.length-1];
+      this.body.push({...t});
+    }
+  }
+
+  shrink(n) {
+    for (let i = 0; i < n && this.body.length > 2; i++) this.body.pop();
+  }
+
+  die() {
+    this.alive = false;
+    for (const seg of this.body) spawnParticles(seg.x, seg.y, this.color, 4);
+    checkGameOver();
+  }
+
+  aiThink() {
+    if (!this.isAI || !this.alive) return;
+    const h = this.head;
+    const dirs = [{x:1,y:0},{x:-1,y:0},{x:0,y:1},{x:0,y:-1}];
+    const safe = dirs.filter(d => {
+      if (d.x === -this.dir.x && d.y === -this.dir.y) return false;
+      const nx = h.x + d.x, ny = h.y + d.y;
+      if (nx<0||nx>=COLS||ny<0||ny>=ROWS) return false;
+      return !this.body.slice(1).some(s=>s.x===nx&&s.y===ny);
+    });
+    if (!safe.length) return;
+
+    // Prefer direction toward nearest food
+    let best = safe[0], bestDist = Infinity;
+    const foods = items.filter(i=>i.def.id==='food'||i.def.id==='grow');
+    for (const d of safe) {
+      const nx = h.x+d.x, ny = h.y+d.y;
+      let minD = Infinity;
+      for (const f of foods) {
+        const dd = Math.abs(f.x-nx)+Math.abs(f.y-ny);
+        if (dd < minD) minD = dd;
+      }
+      if (minD < bestDist) { bestDist = minD; best = d; }
+    }
+    this.nextDir = best;
+  }
+
+  draw() {
+    if (!this.alive) return;
+    const phase = this.has('phase');
+    const shield = this.has('shield');
+    const turbo = this.has('turbo');
+    const big = this.has('big');
+    const small = this.has('small');
+
+    let scale = 1;
+    if (big) scale = 1.3;
+    if (small) scale = 0.7;
+
+    for (let i = this.body.length-1; i >= 0; i--) {
+      const seg = this.body[i];
+      const isHead = i === 0;
+      const t = i / this.body.length;
+      const alpha = phase ? 0.5 : 1;
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+
+      // Glow for head
+      if (isHead && (shield||turbo)) {
+        ctx.shadowBlur = 18;
+        ctx.shadowColor = shield ? '#ff4466' : '#ffdd00';
+      }
+
+      const baseColor = isHead ? this.headColor : this.color;
+      const grad = ctx.createRadialGradient(
+        seg.x*CELL+CELL/2, seg.y*CELL+CELL/2, 0,
+        seg.x*CELL+CELL/2, seg.y*CELL+CELL/2, CELL*0.7
+      );
+      grad.addColorStop(0, lighten(baseColor, isHead ? 0.3 : 0.1));
+      grad.addColorStop(1, darken(baseColor, t*0.4));
+
+      const pad = Math.floor(CELL*(1-scale)/2)+1;
+      const sz = CELL - pad*2;
+      const r = isHead ? 6 : 4;
+
+      ctx.fillStyle = grad;
+      roundRect(seg.x*CELL+pad, seg.y*CELL+pad, sz, sz, r);
+      ctx.fill();
+
+      // Eyes on head
+      if (isHead) {
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#fff';
+        const ex = seg.x*CELL+CELL/2 + this.dir.y*4;
+        const ey = seg.y*CELL+CELL/2 - this.dir.x*4;
+        ctx.beginPath();
+        ctx.arc(ex + this.dir.x*3, ey + this.dir.y*3, 2.5, 0, Math.PI*2);
+        ctx.fill();
+        const ex2 = seg.x*CELL+CELL/2 - this.dir.y*4;
+        const ey2 = seg.y*CELL+CELL/2 + this.dir.x*4;
+        ctx.beginPath();
+        ctx.arc(ex2 + this.dir.x*3, ey2 + this.dir.y*3, 2.5, 0, Math.PI*2);
+        ctx.fill();
+        ctx.fillStyle = '#111';
+        ctx.beginPath();
+        ctx.arc(ex + this.dir.x*3, ey + this.dir.y*3, 1.2, 0, Math.PI*2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(ex2 + this.dir.x*3, ey2 + this.dir.y*3, 1.2, 0, Math.PI*2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+
+    // Shield aura
+    if (shield) {
+      ctx.save();
+      ctx.globalAlpha = 0.2 + 0.1*Math.sin(frame*0.15);
+      ctx.strokeStyle = '#ff4466';
+      ctx.lineWidth = 3;
+      ctx.shadowBlur = 20;
+      ctx.shadowColor = '#ff4466';
+      for (const seg of this.body) {
+        ctx.beginPath();
+        ctx.arc(seg.x*CELL+CELL/2, seg.y*CELL+CELL/2, CELL*0.7, 0, Math.PI*2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+}
+
+function roundRect(x,y,w,h,r) {
+  ctx.beginPath();
+  ctx.moveTo(x+r,y);
+  ctx.lineTo(x+w-r,y);
+  ctx.arcTo(x+w,y,x+w,y+r,r);
+  ctx.lineTo(x+w,y+h-r);
+  ctx.arcTo(x+w,y+h,x+w-r,y+h,r);
+  ctx.lineTo(x+r,y+h);
+  ctx.arcTo(x,y+h,x,y+h-r,r);
+  ctx.lineTo(x,y+r);
+  ctx.arcTo(x,y,x+r,y,r);
+  ctx.closePath();
+}
+
+function lighten(hex, amt) {
+  let r=parseInt(hex.slice(1,3),16), g=parseInt(hex.slice(3,5),16), b=parseInt(hex.slice(5,7),16);
+  r=Math.min(255,r+amt*255); g=Math.min(255,g+amt*255); b=Math.min(255,b+amt*255);
+  return `rgb(${~~r},${~~g},${~~b})`;
+}
+function darken(hex, amt) {
+  let r=parseInt(hex.slice(1,3),16), g=parseInt(hex.slice(3,5),16), b=parseInt(hex.slice(5,7),16);
+  r=Math.max(0,r-amt*255); g=Math.max(0,g-amt*255); b=Math.max(0,b-amt*255);
+  return `rgb(${~~r},${~~g},${~~b})`;
+}
+
+function spawnItems(n) {
+  const maxItems = 8 + level * 2;
+  while (items.length < maxItems) {
+    let x, y, tries=0;
+    do {
+      x = Math.floor(Math.random()*COLS);
+      y = Math.floor(Math.random()*ROWS);
+      tries++;
+    } while (tries < 50 && (items.some(i=>i.x===x&&i.y===y) || snakes.some(s=>s.body.some(b=>b.x===x&&b.y===y))));
+
+    // Weight food more than power-ups
+    const rand = Math.random();
+    let def;
+    if (rand < 0.45) def = POWERUPS[0]; // food
+    else if (rand < 0.6) def = POWERUPS[1]; // grow
+    else {
+      const special = POWERUPS.slice(2);
+      def = special[Math.floor(Math.random()*special.length)];
+    }
+    items.push({x, y, def, pulse: Math.random()*Math.PI*2});
+  }
+}
+
+function drawGrid() {
+  ctx.fillStyle = '#0d0d1e';
+  ctx.fillRect(0,0,W,H);
+  ctx.strokeStyle = '#ffffff08';
+  ctx.lineWidth = 0.5;
+  for (let x=0;x<=W;x+=CELL) { ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke(); }
+  for (let y=0;y<=H;y+=CELL) { ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke(); }
+
+  // Border glow
+  const grd = ctx.createLinearGradient(0,0,W,0);
+  grd.addColorStop(0,'#00ff8844');
+  grd.addColorStop(0.5,'#00cfff44');
+  grd.addColorStop(1,'#00ff8844');
+  ctx.strokeStyle = grd;
+  ctx.lineWidth = 3;
+  ctx.strokeRect(1,1,W-2,H-2);
+}
+
+function drawItems() {
+  for (const it of items) {
+    it.pulse += 0.08;
+    const px = it.x*CELL+CELL/2, py = it.y*CELL+CELL/2;
+    const sc = 1 + 0.12*Math.sin(it.pulse);
+
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.scale(sc, sc);
+
+    // Glow
+    ctx.shadowBlur = 14 + 6*Math.sin(it.pulse);
+    ctx.shadowColor = it.def.color;
+
+    // Circle bg
+    ctx.fillStyle = it.def.color + '33';
+    ctx.beginPath();
+    ctx.arc(0,0,CELL*0.45,0,Math.PI*2);
+    ctx.fill();
+
+    ctx.fillStyle = it.def.color;
+    ctx.beginPath();
+    ctx.arc(0,0,CELL*0.28,0,Math.PI*2);
+    ctx.fill();
+
+    ctx.font = `${CELL*0.55}px serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.shadowBlur = 0;
+    ctx.fillText(it.def.emoji, 0, 1);
+
+    ctx.restore();
+  }
+}
+
+function checkSnakeCollisions() {
+  for (let i=0; i<snakes.length; i++) {
+    const s = snakes[i];
+    if (!s.alive) continue;
+    for (let j=0; j<snakes.length; j++) {
+      if (i===j) continue;
+      const other = snakes[j];
+      if (!other.alive) continue;
+      if (other.body.some(b=>b.x===s.head.x&&b.y===s.head.y)) {
+        if (!s.has('phase')) {
+          if (!s.has('shield')) s.die();
+          else s.powers.shield = 0;
+        }
+      }
+    }
+  }
+}
+
+function updateUI() {
+  document.getElementById('s1-score').textContent = snakes[0]?.score || 0;
+  document.getElementById('s2-score').textContent = snakes[1]?.score || 0;
+  document.getElementById('level-val').textContent = level;
+
+  if (!snakes[0]) return;
+  const s = snakes[0];
+  const powers = ['shield','turbo','phase','big','small'];
+  const icons = ['pi-shield','pi-turbo','pi-phase','pi-big','pi-small'];
+  const timers = ['pt-shield','pt-turbo','pt-phase','pt-big','pt-small'];
+  for (let i=0;i<powers.length;i++) {
+    const el = document.getElementById(icons[i]);
+    const te = document.getElementById(timers[i]);
+    if (s.has(powers[i])) {
+      el.classList.add('active');
+      const left = Math.ceil((s.powers[powers[i]]-frame)/60);
+      te.textContent = left > 9000 ? '∞' : left+'s';
+    } else {
+      el.classList.remove('active');
+      te.textContent = '';
+    }
+  }
+}
+
+function checkGameOver() {
+  const alive = snakes.filter(s=>s.alive);
+  if (alive.length <= (snakes.length > 1 ? 1 : 0)) {
+    setTimeout(showGameOver, 400);
+  }
+}
+
+function showGameOver() {
+  gameRunning = false;
+  const ov = document.getElementById('overlay');
+  const h2 = ov.querySelector('h2');
+  const p  = ov.querySelector('p');
+  const s1 = snakes[0], s2 = snakes[1];
+  if (s2) {
+    const winner = s1.alive ? 'Spieler 1' : s2.alive ? 'Spieler 2' : 'Unentschieden';
+    h2.textContent = winner === 'Unentschieden' ? '🤝 Unentschieden!' : `🏆 ${winner} gewinnt!`;
+    p.textContent = `P1: ${s1.score} Punkte | P2: ${s2.score} Punkte`;
+  } else {
+    h2.textContent = '💀 Game Over';
+    p.textContent = `Score: ${s1.score} | Länge: ${s1.body.length}`;
+  }
+  document.getElementById('start-btn').textContent = 'NOCHMAL';
+  ov.classList.remove('hidden');
+}
+
+function startGame(ai) {
+  vsAI = ai;
+  level = 1; frame = 0; tickCounter = 0;
+  items.length = 0; particles.length = 0;
+  snakes.length = 0;
+
+  snakes.push(new Snake({ id:1, type:selectedType, sx:8,  sy:15, dir:{x:1,y:0} }));
+
+  if (ai) {
+    snakes.push(new Snake({ id:2, type:'speed', color:'#ff4466', headColor:'#cc2244', sx:31, sy:15, dir:{x:-1,y:0}, isAI:true }));
+  } else {
+    snakes.push(new Snake({ id:2, type:'tank', color:'#ff4466', headColor:'#cc2244', sx:31, sy:15, dir:{x:-1,y:0} }));
+  }
+
+  spawnItems(0);
+  gameRunning = true;
+  document.getElementById('overlay').classList.add('hidden');
+  updateUI();
+}
+
+const KEYS = {
+  ArrowUp:{x:0,y:-1}, ArrowDown:{x:0,y:1}, ArrowLeft:{x:-1,y:0}, ArrowRight:{x:1,y:0},
+  w:{x:0,y:-1}, s:{x:0,y:1}, a:{x:-1,y:0}, d:{x:1,y:0},
+  W:{x:0,y:-1}, S:{x:0,y:1}, A:{x:-1,y:0}, D:{x:1,y:0},
+};
+
+document.addEventListener('keydown', e => {
+  if (!gameRunning) return;
+  const d = KEYS[e.key];
+  if (!d) return;
+  e.preventDefault();
+  const isArrow = e.key.startsWith('Arrow');
+  const snake = isArrow ? snakes[1] : snakes[0];
+  if (!snake || !snake.alive || snake.isAI) return;
+  // Prevent reversing
+  if (d.x !== -snake.dir.x || d.y !== -snake.dir.y) snake.nextDir = d;
+});
+
+document.getElementById('start-btn').onclick = () => startGame(false);
+document.getElementById('ai-btn').onclick   = () => startGame(true);
+
+document.querySelectorAll('.type-btn').forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll('.type-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    selectedType = btn.dataset.type;
+  };
+});
+
+function gameLoop() {
+  requestAnimationFrame(gameLoop);
+  if (!gameRunning) return;
+  frame++;
+
+  // Level up every 600 frames
+  if (frame % 600 === 0) { level++; updateUI(); }
+
+  // Step snakes
+  for (const s of snakes) s.aiThink();
+  for (const s of snakes) s.step();
+  checkSnakeCollisions();
+
+  // Update particles
+  particles = particles.filter(p=>p.alpha>0);
+  for (const p of particles) p.update();
+
+  // Draw
+  drawGrid();
+  drawItems();
+  for (const s of snakes) s.draw();
+  for (const p of particles) p.draw();
+
+  if (frame % 30 === 0) updateUI();
+}
+
+gameLoop();
+</script>
+</body>
+</html>
